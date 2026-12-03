@@ -13,6 +13,7 @@ import org.obiba.agate.domain.User;
 import org.obiba.agate.service.ApplicationService;
 import org.obiba.agate.service.ConfigurationService;
 import org.obiba.agate.service.UserService;
+import org.obiba.agate.web.rest.security.CSRFTokenHelper;
 import org.obiba.agate.web.support.URLUtils;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -40,6 +41,9 @@ public class AuthorizeController {
   @Inject
   private ConfigurationService configurationService;
 
+  @Inject
+  private CSRFTokenHelper csrfTokenHelper;
+
   @GetMapping("/authorize")
   public ModelAndView authz(HttpServletRequest request,
                             @RequestParam(value = "response_type") String responseType,
@@ -66,6 +70,7 @@ public class AuthorizeController {
       mv.getModel().put("scope", scope);
       mv.getModel().put("state", state);
       mv.getModel().put("nonce", nonce);
+      mv.getModel().put("xsrfToken", csrfTokenHelper.getCsrfToken()); // the form cannot send the XSRF header
 
       Application application = applicationService.find(clientId);
       mv.getModel().put("application", application);

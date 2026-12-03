@@ -16,6 +16,7 @@ import com.google.common.collect.Lists;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
+import org.obiba.agate.web.rest.ticket.TicketsResource;
 import org.obiba.shiro.realm.ObibaRealm;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -40,6 +41,21 @@ public class CSRFInterceptor implements ContainerRequestFilter {
   private static final Pattern loopbackhostPattern = Pattern.compile("^http[s]?://127\\.0\\.0\\.1:");
 
   private static final List<String> SAFE_METHODS = Lists.newArrayList("GET", "HEAD", "OPTIONS", "TRACE");
+
+  /**
+   * Request property telling the resource that it must check the XSRF token sent as a form field.
+   */
+  public static final String FORM_TOKEN_REQUIRED = "agate.xsrf.form-token-required";
+
+  /**
+   * Form field of the XSRF token, for the HTML forms that cannot send the XSRF header.
+   */
+  public static final String FORM_TOKEN_FIELD = "xsrf_token";
+
+  /**
+   * Paths of the resources that check the XSRF token sent as a form field.
+   */
+  private static final List<String> FORM_TOKEN_PATHS = Lists.newArrayList("oauth2/authz");
 
   private final boolean productionMode;
 
@@ -67,8 +83,13 @@ public class CSRFInterceptor implements ContainerRequestFilter {
         String xsrfToken = requestContext.getHeaderString(CSRFTokenHelper.CSRF_TOKEN_HEADER);
         log.debug("{}: {}", CSRFTokenHelper.CSRF_TOKEN_HEADER, xsrfToken);
         if (!csrfTokenHelper.validateXsrfToken(xsrfToken)) {
-          log.warn("XSRF token validation failed. Are you sending the '{}' HTTP header with the XSRF token value?", CSRFTokenHelper.CSRF_TOKEN_HEADER);
-          throw new ForbiddenException("XSRF token validation failed");
+          if (isFormTokenPath(requestContext)) {
+            // a plain HTML form cannot send the header: the resource checks the token sent as a form field
+            requestContext.setProperty(FORM_TOKEN_REQUIRED, Boolean.TRUE);
+          } else {
+            log.warn("XSRF token validation failed. Are you sending the '{}' HTTP header with the XSRF token value?", CSRFTokenHelper.CSRF_TOKEN_HEADER);
+            throw new ForbiddenException("XSRF token validation failed");
+          }
         }
       }
     } else {
@@ -117,8 +138,17 @@ public class CSRFInterceptor implements ContainerRequestFilter {
     return csrfAllowedAgents.stream().anyMatch(ua -> userAgent.toLowerCase().contains(ua.toLowerCase()));
   }
 
+  /**
+   * Either the Agate session cookie or the SSO cookie, which every application of the domain sends.
+   */
   private boolean isAuthenticatedByCookie(ContainerRequestContext requestContext) {
-    return requestContext.getCookies().containsKey(AuthenticationInterceptor.AGATE_SESSION_ID_COOKIE_NAME);
+    return requestContext.getCookies().containsKey(AuthenticationInterceptor.AGATE_SESSION_ID_COOKIE_NAME)
+        || requestContext.getCookies().containsKey(TicketsResource.TICKET_COOKIE_NAME);
+  }
+
+  private boolean isFormTokenPath(ContainerRequestContext requestContext) {
+    String path = requestContext.getUriInfo().getPath();
+    return FORM_TOKEN_PATHS.contains(path.startsWith("/") ? path.substring(1) : path);
   }
 
   private boolean isAppAuthentication(ContainerRequestContext requestContext) {

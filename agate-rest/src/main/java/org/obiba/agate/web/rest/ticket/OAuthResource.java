@@ -49,6 +49,8 @@ import org.apache.oltu.oauth2.common.exception.OAuthSystemException;
 import org.apache.oltu.oauth2.common.message.OAuthResponse;
 import org.apache.oltu.oauth2.common.message.types.GrantType;
 import org.obiba.agate.web.rest.security.AuthorizationValidator;
+import org.obiba.agate.web.rest.security.CSRFInterceptor;
+import org.obiba.agate.web.rest.security.CSRFTokenHelper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Scope;
@@ -93,6 +95,9 @@ public class OAuthResource {
 
   @Inject
   private TokenUtils tokenUtils;
+
+  @Inject
+  private CSRFTokenHelper csrfTokenHelper;
 
   @GET
   @Path("/authorize")
@@ -163,6 +168,12 @@ public class OAuthResource {
   @RequiresRoles("agate-user")
   public Response authorize(@Context HttpServletRequest servletRequest, MultivaluedMap<String, String> formParams)
       throws URISyntaxException, OAuthSystemException {
+    // the consent form cannot send the XSRF header: CSRFInterceptor leaves the check of its form field to this method
+    if (Boolean.TRUE.equals(servletRequest.getAttribute(CSRFInterceptor.FORM_TOKEN_REQUIRED))
+        && !csrfTokenHelper.validateXsrfToken(formParams.getFirst(CSRFInterceptor.FORM_TOKEN_FIELD))) {
+      log.warn("XSRF token validation failed. Is the authorization form sending the '{}' field?", CSRFInterceptor.FORM_TOKEN_FIELD);
+      throw new ForbiddenException("XSRF token validation failed");
+    }
     Boolean grant = formParams.containsKey("grant") ? Boolean.parseBoolean(formParams.getFirst("grant")) : null;
     HttpServletRequest requestWrapper = new OAuthServletRequest(servletRequest, formParams);
     return tryBuildResponse(requestWrapper, (data) -> {
