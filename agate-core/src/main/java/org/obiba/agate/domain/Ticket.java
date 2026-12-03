@@ -41,6 +41,12 @@ public class Ticket extends AbstractAuditableDocument {
 
   private String authorization;
 
+  /**
+   * Created when the user signed in to an application (SSO): the ticket then acts as the user's session.
+   * The tickets of the OAuth2 grants are not, whether they have an authorization or not (password grant).
+   */
+  private boolean signIn = false;
+
   public String getUsername() {
     return username;
   }
@@ -79,6 +85,14 @@ public class Ticket extends AbstractAuditableDocument {
 
   public void setAuthorization(String authorization) {
     this.authorization = authorization;
+  }
+
+  public boolean isSignIn() {
+    return signIn;
+  }
+
+  public void setSignIn(boolean signIn) {
+    this.signIn = signIn;
   }
 
   @Override

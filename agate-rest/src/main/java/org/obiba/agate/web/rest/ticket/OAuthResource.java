@@ -400,7 +400,7 @@ public class OAuthResource {
     authorizationValidator.validateRealm(servletRequest, user, subject);
     subject.logout();
 
-    Ticket ticket = ticketService.create(user.getName(), false, false, clientId);
+    Ticket ticket = ticketService.create(user.getName(), false, false, clientId, false);
     return getAccessResponse(ticket, null, clientId);
   }
 
