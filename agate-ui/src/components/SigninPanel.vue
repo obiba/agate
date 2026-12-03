@@ -32,6 +32,10 @@
               />
             </div>
           </div>
+          <div v-if="signinAgainOnly" class="q-mb-md">
+            <div class="q-mb-md">{{ t('auth.signin_again_hint') }}</div>
+            <q-btn :label="t('auth.signin_again')" @click="onSigninAgain" color="primary" class="full-width" />
+          </div>
         </q-form>
       </q-card-section>
       <q-card-section v-show="qr" class="q-pb-none">
@@ -121,9 +125,16 @@ const qr = ref('');
 const authMethod = ref('');
 const withToken = ref(false);
 const authProviders = ref<OIDCAuthProviderSummaryDto[]>([]);
+const providersLoaded = ref(false);
 
 const isCredentialsRealm = computed(
   () => authStore.session && ['agate-user-realm', 'agate-ini-realm'].includes(authStore.session.realm || ''),
+);
+
+// re-authentication of a session that this panel cannot renew (e.g. opened by the SSO cookie, or by a LDAP realm):
+// the only way out is to sign out and sign in again
+const signinAgainOnly = computed(
+  () => authStore.isAuthenticated && !isCredentialsRealm.value && providersLoaded.value && authProviders.value.length === 0,
 );
 
 const disableSubmit = computed(() => {
@@ -136,6 +147,8 @@ onMounted(() => {
       providers = providers.filter((p) => p.name === authStore.session?.realm);
     }
     authProviders.value = providers;
+  }).finally(() => {
+    providersLoaded.value = true;
   });
   // check is already authenticated
   if (authStore.isAuthenticated) {
@@ -174,6 +187,19 @@ async function onSubmit() {
 
 function onSigninProvider(provider: OIDCAuthProviderSummaryDto) {
   window.open(`${baseUrl}/../auth/signin/${provider.name}?redirect=${contextPath === '/' ? '' : contextPath}/admin`, '_self');
+}
+
+function onSigninAgain() {
+  const redirect = `${contextPath === '/' ? '' : contextPath}/admin`;
+  const signinUrl = `${baseUrl}/../signin?redirect=${encodeURIComponent(redirect)}`;
+  authStore
+    .signout()
+    .catch(() => {
+      // ignore, the sign-in page is the way out anyway
+    })
+    .finally(() => {
+      window.location.href = signinUrl;
+    });
 }
 
 function onCancelToken() {
