@@ -18,6 +18,7 @@ import org.apache.shiro.authc.UnknownAccountException;
 import org.apache.shiro.authz.AuthorizationInfo;
 import org.apache.shiro.subject.PrincipalCollection;
 import org.apache.shiro.subject.SimplePrincipalCollection;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
@@ -31,6 +32,9 @@ import org.obiba.agate.service.TicketService;
 import org.obiba.agate.service.TokenUtils;
 import org.obiba.agate.service.UserService;
 import org.obiba.shiro.authc.TicketAuthenticationToken;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.Map;
 import java.util.Set;
@@ -89,9 +93,37 @@ class AgateTokenRealmTest {
     whenTokenClaims(null);
   }
 
+  @AfterEach
+  void tearDown() {
+    RequestContextHolder.resetRequestAttributes();
+  }
+
   @Test
   void signInTicketGrantsUserRole() {
     assertEquals(Set.of(ADMIN, USER), roles(principals(TOKEN)));
+  }
+
+  @Test
+  void signInTicketSentAsBearerGrantsNoRole() {
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.addHeader("Authorization", "Bearer " + TOKEN);
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+
+    assertNull(realm.doGetAuthorizationInfo(principals(TOKEN)).getRoles());
+  }
+
+  @Test
+  void signInTicketOutsideOfRequestGrantsNoRole() {
+    assertNull(realm.doGetAuthorizationInfo(principals(TOKEN)).getRoles());
+  }
+
+  @Test
+  void rolesAreLoadedOncePerRequest() {
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(new MockHttpServletRequest()));
+    realm.doGetAuthorizationInfo(principals(TOKEN));
+    realm.doGetAuthorizationInfo(principals(TOKEN));
+
+    verify(ticketService, times(1)).getTicket(TICKET_ID);
   }
 
   @Test
@@ -162,10 +194,12 @@ class AgateTokenRealmTest {
   @Test
   void roleChangeAppliesToTheLivingTicket() {
     PrincipalCollection principals = principals(TOKEN);
+    newBrowserRequest();
     assertTrue(realm.hasRole(principals, ADMIN));
 
     user.setRole(Roles.AGATE_USER);
 
+    newBrowserRequest();
     assertFalse(realm.hasRole(principals, ADMIN));
   }
 
@@ -205,7 +239,17 @@ class AgateTokenRealmTest {
     return new SimplePrincipalCollection(Lists.newArrayList(USERNAME, ticketIdOrToken), realm.getName());
   }
 
+  /**
+   * A new browser request, that sends the token as the SSO cookie.
+   */
+  private void newBrowserRequest() {
+    MockHttpServletRequest request = new MockHttpServletRequest();
+    request.setCookies(new jakarta.servlet.http.Cookie("obibaid", TOKEN));
+    RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
+  }
+
   private Set<String> roles(PrincipalCollection principals) {
+    newBrowserRequest();
     AuthorizationInfo info = realm.doGetAuthorizationInfo(principals);
     return info == null || info.getRoles() == null ? Set.of() : Set.copyOf(info.getRoles());
   }

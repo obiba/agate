@@ -192,14 +192,13 @@ function onSigninProvider(provider: OIDCAuthProviderSummaryDto) {
 function onSigninAgain() {
   const redirect = `${contextPath === '/' ? '' : contextPath}/admin`;
   const signinUrl = `${baseUrl}/../signin?redirect=${encodeURIComponent(redirect)}`;
+  // still signed in after a failed sign out, the sign-in page would bring the user back here
   authStore
     .signout()
-    .catch(() => {
-      // ignore, the sign-in page is the way out anyway
-    })
-    .finally(() => {
+    .then(() => {
       window.location.href = signinUrl;
-    });
+    })
+    .catch(notifyError);
 }
 
 function onCancelToken() {

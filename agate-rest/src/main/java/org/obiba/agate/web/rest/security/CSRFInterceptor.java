@@ -14,6 +14,7 @@ import com.google.common.base.Splitter;
 import com.google.common.base.Strings;
 import com.google.common.collect.Lists;
 import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import org.obiba.agate.web.rest.ticket.TicketsResource;
@@ -55,6 +56,8 @@ public class CSRFInterceptor implements ContainerRequestFilter {
   /**
    * Paths of the resources that check the XSRF token sent as a form field.
    */
+  private static final String SIGNOUT_PATH = "auth/session/_current";
+
   private static final List<String> FORM_TOKEN_PATHS = Lists.newArrayList("oauth2/authz");
 
   private final boolean productionMode;
@@ -77,7 +80,7 @@ public class CSRFInterceptor implements ContainerRequestFilter {
       throws IOException {
     if (!productionMode || csrfAllowedHosts.contains("*")) return;
 
-    if (isAuthenticatedByCookie(requestContext) && !isAppAuthentication(requestContext)) {
+    if (isAuthenticatedByCookie(requestContext) && !isHeaderAuthentication(requestContext) && !isSignout(requestContext)) {
       String method = requestContext.getMethod();
       if (!SAFE_METHODS.contains(method)) {
         String xsrfToken = requestContext.getHeaderString(CSRFTokenHelper.CSRF_TOKEN_HEADER);
@@ -151,7 +154,21 @@ public class CSRFInterceptor implements ContainerRequestFilter {
     return FORM_TOKEN_PATHS.contains(path.startsWith("/") ? path.substring(1) : path);
   }
 
-  private boolean isAppAuthentication(ContainerRequestContext requestContext) {
-    return requestContext.getHeaders().containsKey(ObibaRealm.APPLICATION_AUTH_HEADER);
+  /**
+   * A cross-site request cannot set these headers: whatever cookie it sends, it is not forged.
+   */
+  private boolean isHeaderAuthentication(ContainerRequestContext requestContext) {
+    return requestContext.getHeaders().containsKey(ObibaRealm.APPLICATION_AUTH_HEADER)
+        || requestContext.getHeaders().containsKey(HttpHeaders.AUTHORIZATION);
+  }
+
+  /**
+   * Signing out must always work, even with a session that has not given its token yet (e.g. opened by the SSO cookie
+   * after the session cookie expired): a forged sign-out harms no data.
+   */
+  private boolean isSignout(ContainerRequestContext requestContext) {
+    String path = requestContext.getUriInfo().getPath();
+    return "DELETE".equals(requestContext.getMethod())
+        && SIGNOUT_PATH.equals(path.startsWith("/") ? path.substring(1) : path);
   }
 }

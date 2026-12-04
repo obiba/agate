@@ -109,6 +109,25 @@ class CSRFInterceptorTest {
   }
 
   @Test
+  void authorizationHeaderRequestWithSsoCookieDoesNotNeedToken() {
+    // e.g. OAuth2 client authenticating on the token endpoint from a browser of the domain
+    cookie(TicketsResource.TICKET_COOKIE_NAME);
+    headers.putSingle("Authorization", "Basic xyz");
+    request("POST", "oauth2/token");
+
+    assertDoesNotThrow(() -> interceptor.filter(request));
+    verify(csrfTokenHelper, never()).validateXsrfToken(any());
+  }
+
+  @Test
+  void signoutDoesNotNeedToken() {
+    cookie(TicketsResource.TICKET_COOKIE_NAME);
+    request("DELETE", "/auth/session/_current");
+
+    assertDoesNotThrow(() -> interceptor.filter(request));
+  }
+
+  @Test
   void requestWithoutCookieDoesNotNeedToken() {
     // e.g. API client with a bearer token
     assertDoesNotThrow(() -> interceptor.filter(request));

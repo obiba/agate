@@ -31,7 +31,11 @@ import org.obiba.agate.service.TokenUtils;
 import org.obiba.agate.service.UserService;
 import org.obiba.shiro.authc.TicketAuthenticationToken;
 import org.springframework.beans.factory.InitializingBean;
+import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import jakarta.inject.Inject;
 import java.util.Collection;
@@ -46,6 +50,9 @@ import java.util.stream.Collectors;
  */
 @Component
 public class AgateTokenRealm extends AuthorizingRealm implements InitializingBean {
+
+  private static final String AUTHORIZATION_INFO_ATTRIBUTE = AgateTokenRealm.class.getName() + ".authorizationInfo.";
+
   @Inject
   private UserService userService;
 
@@ -116,10 +123,23 @@ public class AgateTokenRealm extends AuthorizingRealm implements InitializingBea
    *   <li>any other ticket (OAuth2 password grant, ticket created before the sign-in flag) grants no role.</li>
    * </ul>
    * A ticket ID that is not a signed token grants no role: ticket IDs are not secret enough to act on behalf of a user.
-   * The ticket is looked up each time, so that a ticket deleted on logout or expired grants nothing anymore.
+   * The ticket is looked up once per request, so that a ticket deleted on logout or expired grants nothing anymore.
    */
   @Override
   protected AuthorizationInfo doGetAuthorizationInfo(PrincipalCollection principals) {
+    // no authorization cache (see afterPropertiesSet): the request is the cache, as a request checks roles many times
+    RequestAttributes request = RequestContextHolder.getRequestAttributes();
+    if (request == null) return new SimpleAuthorizationInfo();
+    String key = AUTHORIZATION_INFO_ATTRIBUTE + principals; // username and token
+    AuthorizationInfo info = (AuthorizationInfo) request.getAttribute(key, RequestAttributes.SCOPE_REQUEST);
+    if (info == null) {
+      info = loadAuthorizationInfo(principals, request);
+      request.setAttribute(key, info, RequestAttributes.SCOPE_REQUEST);
+    }
+    return info;
+  }
+
+  private AuthorizationInfo loadAuthorizationInfo(PrincipalCollection principals, RequestAttributes request) {
     Collection<?> thisPrincipals = principals.fromRealm(getName());
     if (thisPrincipals == null || thisPrincipals.size() < 2) return new SimpleAuthorizationInfo();
 
@@ -140,12 +160,21 @@ public class AgateTokenRealm extends AuthorizingRealm implements InitializingBea
     if (ticket.hasAuthorization()) return new SimpleAuthorizationInfo(getScopes(claims));
     // any other token given to an application (OAuth2 password grant), or a ticket created before this flag existed
     if (!ticket.isSignIn()) return new SimpleAuthorizationInfo();
+    // the sign-in token is also known by the applications the user signed in to: sent by one of them, it does not act
+    // as the user's session
+    if (isBearerRequest(request)) return new SimpleAuthorizationInfo();
 
     User user = userService.findActiveUser(username);
     if (user == null || !user.isEnabled()) return new SimpleAuthorizationInfo();
     Set<String> roles = Sets.newHashSet(Roles.AGATE_USER.toString()); // adding agate-user role implicitly, as AgateUserRealm
     if (!Strings.isNullOrEmpty(user.getRole())) roles.add(user.getRole());
     return new SimpleAuthorizationInfo(roles);
+  }
+
+  private boolean isBearerRequest(RequestAttributes request) {
+    if (!(request instanceof ServletRequestAttributes)) return true;
+    String authorization = ((ServletRequestAttributes) request).getRequest().getHeader(HttpHeaders.AUTHORIZATION);
+    return authorization != null && authorization.regionMatches(true, 0, "Bearer ", 0, 7);
   }
 
   private boolean isToken(String token) {
