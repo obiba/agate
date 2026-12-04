@@ -122,7 +122,7 @@ public class TicketsResource extends ApplicationAwareResource {
 
       if (log.isDebugEnabled())
         log.debug("User '{}' has {} ticket(s)", user.getName(), ticketService.findByUsername(user.getName()).size());
-      Ticket ticket = ticketService.create(user.getName(), renew, rememberMe, getApplicationName());
+      Ticket ticket = ticketService.create(user.getName(), renew, rememberMe, getApplicationName(), true);
       String token = tokenUtils.makeAccessToken(ticket);
       Configuration configuration = getConfiguration();
       int timeout = rememberMe ? configuration.getLongTimeout() : configuration.getShortTimeout();

@@ -10,6 +10,11 @@ import org.obiba.agate.service.ConfigurationService;
 import org.obiba.agate.service.RealmConfigService;
 import org.obiba.agate.service.UserService;
 import org.obiba.agate.domain.UserProfile;
+import org.obiba.agate.web.rest.security.SessionCookieHelper;
+import jakarta.ws.rs.core.HttpHeaders;
+import jakarta.ws.rs.core.NewCookie;
+import jakarta.ws.rs.ext.RuntimeDelegate;
+import org.springframework.web.method.HandlerMethod;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -31,11 +36,29 @@ public class SessionInterceptor implements HandlerInterceptor {
 
   private final ConfigurationService configurationService;
 
+  private final SessionCookieHelper sessionCookieHelper;
+
   @Inject
-  public SessionInterceptor(UserService userService, RealmConfigService realmConfigService, ConfigurationService configurationService) {
+  public SessionInterceptor(UserService userService, RealmConfigService realmConfigService,
+                            ConfigurationService configurationService, SessionCookieHelper sessionCookieHelper) {
     this.userService = userService;
     this.realmConfigService = realmConfigService;
     this.configurationService = configurationService;
+    this.sessionCookieHelper = sessionCookieHelper;
+  }
+
+  /**
+   * The pages give the session and XSRF token cookies, as the REST responses do: the write requests of a user who
+   * arrived with the SSO cookie only can then carry the XSRF token. Not for static resources, which may be cached.
+   */
+  @Override
+  public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+    if (handler instanceof HandlerMethod) {
+      RuntimeDelegate.HeaderDelegate<NewCookie> cookieDelegate = RuntimeDelegate.getInstance().createHeaderDelegate(NewCookie.class);
+      sessionCookieHelper.createSessionCookies()
+          .forEach(cookie -> response.addHeader(HttpHeaders.SET_COOKIE, cookieDelegate.toString(cookie)));
+    }
+    return true;
   }
 
   @Override

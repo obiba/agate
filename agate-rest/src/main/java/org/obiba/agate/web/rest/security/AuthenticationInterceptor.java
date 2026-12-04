@@ -18,7 +18,6 @@ import jakarta.ws.rs.container.ContainerResponseFilter;
 import jakarta.ws.rs.core.HttpHeaders;
 import jakarta.ws.rs.core.NewCookie;
 import org.apache.shiro.SecurityUtils;
-import org.apache.shiro.session.Session;
 import org.obiba.agate.service.ConfigurationService;
 import org.springframework.stereotype.Component;
 
@@ -34,10 +33,14 @@ public class AuthenticationInterceptor implements ContainerResponseFilter {
 
   private final CSRFTokenHelper csrfTokenHelper;
 
+  private final SessionCookieHelper sessionCookieHelper;
+
   @Inject
-  public AuthenticationInterceptor(ConfigurationService configurationService, CSRFTokenHelper csrfTokenHelper) {
+  public AuthenticationInterceptor(ConfigurationService configurationService, CSRFTokenHelper csrfTokenHelper,
+                                   SessionCookieHelper sessionCookieHelper) {
     this.configurationService = configurationService;
     this.csrfTokenHelper = csrfTokenHelper;
+    this.sessionCookieHelper = sessionCookieHelper;
   }
 
   @Override
@@ -46,21 +49,8 @@ public class AuthenticationInterceptor implements ContainerResponseFilter {
     // Set the cookie if the user is still authenticated
     String path = configurationService.getContextPath() + "/";
     if (isUserAuthenticated()) {
-      Session session = SecurityUtils.getSubject().getSession();
-      session.touch();
-      int timeout = (int) (session.getTimeout() / 1000);
-      responseContext.getHeaders().add(HttpHeaders.SET_COOKIE,
-          new NewCookie.Builder(AGATE_SESSION_ID_COOKIE_NAME)
-              .value(session.getId().toString())
-              .path(path)
-              .maxAge(timeout)
-              .secure(true)
-              .httpOnly(true)
-              .sameSite(NewCookie.SameSite.LAX)
-              .build());
-      NewCookie csrfCookie = csrfTokenHelper.createCsrfTokenCookie();
-      if(csrfCookie != null)
-        responseContext.getHeaders().add(HttpHeaders.SET_COOKIE, csrfCookie);
+      sessionCookieHelper.createSessionCookies()
+          .forEach(cookie -> responseContext.getHeaders().add(HttpHeaders.SET_COOKIE, cookie));
     } else {
       if(responseContext.getHeaders().get(HttpHeaders.SET_COOKIE) == null) {
         responseContext.getHeaders().putSingle(HttpHeaders.SET_COOKIE,

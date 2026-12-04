@@ -97,7 +97,8 @@ public class TicketsResourceTests {
     SecurityUtils.setSecurityManager(securityManager);
 
     Ticket ticket = new Ticket();
-    doReturn(ticket).when(ticketService).create("toto", false, false, "mica");
+    // an application sign-in creates a sign-in ticket (SSO)
+    doReturn(ticket).when(ticketService).create("toto", false, false, "mica", true);
 
     User user = new User("toto", "realm1");
     user.setStatus(UserStatus.ACTIVE);
