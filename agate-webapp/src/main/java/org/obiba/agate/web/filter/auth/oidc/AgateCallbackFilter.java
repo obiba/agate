@@ -263,7 +263,7 @@ public class AgateCallbackFilter extends OIDCCallbackFilter {
           updateUserGroups(user, subject);
 
           Configuration configuration = configurationService.getConfiguration();
-          Ticket ticket = ticketService.create(subject.getPrincipal().toString(), false, false, application.getId());
+          Ticket ticket = ticketService.create(subject.getPrincipal().toString(), false, false, application.getId(), true);
           String token = tokenUtils.makeAccessToken(ticket);
 
           // get domain from realm config

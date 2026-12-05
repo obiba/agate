@@ -5,6 +5,7 @@ import jakarta.inject.Inject;
 import jakarta.ws.rs.core.NewCookie;
 import org.apache.shiro.SecurityUtils;
 import org.apache.shiro.session.Session;
+import org.apache.shiro.subject.Subject;
 import org.obiba.agate.service.ConfigurationService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -64,22 +65,27 @@ public class CSRFTokenHelper {
   }
 
   /**
-   * Validate the XSRF token sent in the request header against the token stored in the user's session.
-   * If no subject is associated with the request, validation is skipped.
-   * @param headerToken
-   * @return true if the token is valid or no subject is associated with the request, false otherwise
+   * Validate the XSRF token sent with the request against the token stored in the user's session.
+   * The validation is skipped for an anonymous request (sign-in, sign-up, password reset...), which acts on behalf of
+   * no one, even when it carries a stale session or SSO cookie.
+   * @param token the token sent with the request (header or form field)
+   * @return true if the request is anonymous or the token matches the session's one, false otherwise
    */
-  public boolean validateXsrfToken(String headerToken) {
-    // an anonymous subject has no session: validation is skipped
-    Session session = SecurityUtils.getSubject().getSession(false);
-    if (session != null) {
-      String sessionToken = (String) session.getAttribute(CSRF_TOKEN_COOKIE_NAME);
-      if (Strings.isNullOrEmpty(sessionToken)) {
-        return true; // No token in session yet, skip validation
-      }
-      return !Strings.isNullOrEmpty(headerToken) && headerToken.equals(sessionToken);
-    }
-    return true;
+  public boolean validateXsrfToken(String token) {
+    Subject subject = SecurityUtils.getSubject();
+    if (!subject.isAuthenticated()) return true;
+    // a session that has not given its token yet (e.g. opened by the SSO cookie on this very request) cannot match
+    Session session = subject.getSession(false);
+    String sessionToken = session == null ? null : (String) session.getAttribute(CSRF_TOKEN_COOKIE_NAME);
+    return !Strings.isNullOrEmpty(sessionToken) && sessionToken.equals(token);
+  }
+
+  /**
+   * Get the XSRF token of the current session, to be sent by a form that cannot set the XSRF header.
+   * @return the token, or null if there is no session
+   */
+  public String getCsrfToken() {
+    return getOrGenerateCsrfToken();
   }
 
   //

@@ -22,6 +22,14 @@ var agatejs = (function() {
         .finally(() => { window.location = redirect; });
       return new Promise(() => {}); // page is leaving, skip the caller's error handling
     }
+    // the session expired and was reopened by the SSO cookie, without XSRF token yet: a read gives the new session's
+    // token cookie, then the write is sent again, once
+    const method = ((error.config && error.config.method) || 'get').toLowerCase();
+    if (error.response && error.response.status === 403 && !['get', 'head', 'options'].includes(method) && !error.config._xsrfRetry) {
+      error.config._xsrfRetry = true;
+      return axios.get(normalizeUrl('/ws/auth/session/_current'))
+        .then(() => axios.request(error.config), () => Promise.reject(error));
+    }
     return Promise.reject(error);
   });
 

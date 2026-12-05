@@ -76,6 +76,7 @@
                       <input type="hidden" name="state" value="${state!}">
                       <input type="hidden" name="nonce" value="${nonce!}">
                       <input type="hidden" name="scope" value="${scope}">
+                      <input type="hidden" name="xsrf_token" value="${xsrfToken!}">
                       <button type="submit" name="grant" class="btn btn-secondary" value="false">
                         <span><@message "oauth.decline"/></span>
                       </button>

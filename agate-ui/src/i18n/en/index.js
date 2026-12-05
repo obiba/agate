@@ -14,6 +14,8 @@ export default {
     code_hint: 'Enter the 6-digits PIN code.',
     validate: 'Validate',
     signin_with: "Sign in with {provider}",
+    signin_again: 'Sign in again',
+    signin_again_hint: 'For security reasons, this change requires a recent sign-in. You will be signed out and unsaved changes will be lost.',
   },
   application: {
     add_realm_groups: 'Add realm groups',

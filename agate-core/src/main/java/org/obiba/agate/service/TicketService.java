@@ -60,9 +60,11 @@ public class TicketService {
    * @param renew       delete any existing tickets (created for the application) of the user before creating a new one
    * @param rememberMe
    * @param application application name issuing the login event
+   * @param signIn      true when the user signs in to the application (SSO), the ticket then grants the user's role;
+   *                    false for a token given to the application (OAuth2 password grant), which grants no role
    * @return
    */
-  public Ticket create(String username, boolean renew, boolean rememberMe, String application) {
+  public Ticket create(String username, boolean renew, boolean rememberMe, String application, boolean signIn) {
     List<Ticket> tickets = findByUsername(username);
     if (renew) deleteAll(tickets.stream()
         .filter(t -> application.equals(t.getEvents().get(0).getApplication()))
@@ -71,6 +73,7 @@ public class TicketService {
     Ticket ticket = new Ticket();
     ticket.setUsername(username);
     ticket.setRemembered(rememberMe);
+    ticket.setSignIn(signIn);
     ticket.addEvent(application, "login");
     save(ticket);
 

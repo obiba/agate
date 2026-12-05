@@ -85,18 +85,66 @@ public class CSRFTokenHelperTest {
   }
 
   @Test
-  public void validateXsrfTokenReturnsTrueWhenSessionTokenIsNull() {
+  public void validateXsrfTokenReturnsTrueWhenSubjectIsAnonymous() {
+    // e.g. sign-in with a stale SSO cookie: nothing to protect
+    Subject mockSubject = createMock(Subject.class);
+    expect(mockSubject.isAuthenticated()).andReturn(false);
+    ThreadContext.bind(mockSubject);
+    replay(mockSubject);
+
+    boolean isValid = new CSRFTokenHelper(mockConfigurationService).validateXsrfToken(null);
+    assertThat(isValid).isTrue();
+
+    verify(mockSubject);
+  }
+
+  @Test
+  public void validateXsrfTokenReturnsFalseWhenSessionTokenIsNull() {
+    // e.g. session opened by the SSO cookie on this very request: it never gave its token
     Session mockSession = createMock(Session.class);
     expect(mockSession.getAttribute(CSRFTokenHelper.CSRF_TOKEN_COOKIE_NAME)).andReturn(null);
     replay(mockSession);
 
     Subject mockSubject = createMock(Subject.class);
+    expect(mockSubject.isAuthenticated()).andReturn(true);
     expect(mockSubject.getSession(false)).andReturn(mockSession);
     ThreadContext.bind(mockSubject);
     replay(mockSubject);
 
     boolean isValid = new CSRFTokenHelper(mockConfigurationService).validateXsrfToken("any-token");
-    assertThat(isValid).isTrue();
+    assertThat(isValid).isFalse();
+
+    verify(mockSession, mockSubject);
+  }
+
+  @Test
+  public void validateXsrfTokenReturnsFalseWhenAuthenticatedWithoutSession() {
+    Subject mockSubject = createMock(Subject.class);
+    expect(mockSubject.isAuthenticated()).andReturn(true);
+    expect(mockSubject.getSession(false)).andReturn(null);
+    ThreadContext.bind(mockSubject);
+    replay(mockSubject);
+
+    boolean isValid = new CSRFTokenHelper(mockConfigurationService).validateXsrfToken("any-token");
+    assertThat(isValid).isFalse();
+
+    verify(mockSubject);
+  }
+
+  @Test
+  public void validateXsrfTokenReturnsFalseWhenTokenIsMissing() {
+    Session mockSession = createMock(Session.class);
+    expect(mockSession.getAttribute(CSRFTokenHelper.CSRF_TOKEN_COOKIE_NAME)).andReturn("valid-token");
+    replay(mockSession);
+
+    Subject mockSubject = createMock(Subject.class);
+    expect(mockSubject.isAuthenticated()).andReturn(true);
+    expect(mockSubject.getSession(false)).andReturn(mockSession);
+    ThreadContext.bind(mockSubject);
+    replay(mockSubject);
+
+    boolean isValid = new CSRFTokenHelper(mockConfigurationService).validateXsrfToken(null);
+    assertThat(isValid).isFalse();
 
     verify(mockSession, mockSubject);
   }
@@ -108,6 +156,7 @@ public class CSRFTokenHelperTest {
     replay(mockSession);
 
     Subject mockSubject = createMock(Subject.class);
+    expect(mockSubject.isAuthenticated()).andReturn(true);
     expect(mockSubject.getSession(false)).andReturn(mockSession);
     ThreadContext.bind(mockSubject);
     replay(mockSubject);
@@ -125,6 +174,7 @@ public class CSRFTokenHelperTest {
     replay(mockSession);
 
     Subject mockSubject = createMock(Subject.class);
+    expect(mockSubject.isAuthenticated()).andReturn(true);
     expect(mockSubject.getSession(false)).andReturn(mockSession);
     ThreadContext.bind(mockSubject);
     replay(mockSubject);

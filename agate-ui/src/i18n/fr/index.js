@@ -14,6 +14,8 @@ export default {
     code_hint: 'Entrer le code à 6 chiffres.',
     validate: 'Valider',
     signin_with: "S'identifier avec {provider}",
+    signin_again: 'Se reconnecter',
+    signin_again_hint: 'Pour des raisons de sécurité, cette modification nécessite une connexion récente. Vous serez déconnecté et les modifications non enregistrées seront perdues.',
   },
   application: {
     add_realm_groups: 'Ajouter un domaine',

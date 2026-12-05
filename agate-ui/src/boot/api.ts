@@ -33,6 +33,15 @@ function requiresCode(response: AxiosResponse): boolean {
   return false;
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function isXsrfFailure(error: any): boolean {
+  return (
+    error.response?.status === 403 &&
+    !['get', 'head', 'options'].includes((error.config?.method || 'get').toLowerCase()) &&
+    !error.config._xsrfRetry
+  );
+}
+
 // Axios automatically reads XSRF-TOKEN cookie and sends as X-XSRF-TOKEN header
 api.defaults.xsrfCookieName = 'XSRF-TOKEN';
 api.defaults.xsrfHeaderName = 'X-XSRF-TOKEN';
@@ -46,6 +55,19 @@ api.interceptors.response.use(
   function (error) {
     // Any status codes that falls outside the range of 2xx cause this function to trigger
     // Do something with response error
+    if (isXsrfFailure(error)) {
+      // the session expired and was reopened by the SSO cookie, without XSRF token yet: a read gives the new
+      // session's token cookie, then the write is sent again, once
+      error.config._xsrfRetry = true;
+      return api.get(PROFILE_PATH).then(
+        () => api.request(error.config),
+        () => {
+          // not signed in anymore: reload to redirect to sign in page
+          window.location.replace(contextPath);
+          return Promise.reject(error);
+        },
+      );
+    }
     if (
       error.response &&
       !requiresCode(error.response) &&
