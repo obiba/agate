@@ -71,12 +71,23 @@
 <#include "libs/scripts.ftl">
 
 <script>
-  agatejs.resetPassword("#form", function (errorKey) {
+  // password rejected by the server: tell why, instead of the invalid reset key message
+  const errorMessages = {
+    'server.error.password.not-changed': "${messageJs("server.error.password.not-changed")}",
+    'server.error.password.too-weak': "${messageJs("server.error.password.too-weak")}"
+  };
+  const failureMessage = "${messageJs("reset-password-failed")}";
+
+  $("#form").on("submit", function () {
+    $(".alert-danger").addClass("d-none");
+  });
+  agatejs.resetPassword("#form", function (errorKey, responseData) {
     var alertId = "#alert" + errorKey;
+    if (errorKey === "Failure") {
+      var template = responseData && responseData.messageTemplate;
+      $(alertId + " > small").text(errorMessages[template] || failureMessage);
+    }
     $(alertId).removeClass("d-none");
-    setTimeout(function() {
-      $(alertId).addClass("d-none");
-    }, 5000);
   });
 </script>
 
