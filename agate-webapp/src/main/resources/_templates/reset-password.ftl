@@ -56,6 +56,13 @@
             <!-- /.col -->
           </div>
         </form>
+
+        <div id="resetSuccess" class="d-none">
+          <div class="alert alert-success">
+            <small><@message "update-password-success"/></small>
+          </div>
+          <a href="${contextPath}/signin" class="btn btn-primary w-100"><@message "sign-in"/></a>
+        </div>
       <#else>
         <div id="alertFailure" class="alert alert-danger">
           <small><@message "reset-key-missing"/></small>
@@ -88,6 +95,9 @@
       $(alertId + " > small").text(errorMessages[template] || failureMessage);
     }
     $(alertId).removeClass("d-none");
+  }, function () {
+    $("#form, .login-box-msg").addClass("d-none");
+    $("#resetSuccess").removeClass("d-none");
   });
 </script>
 
