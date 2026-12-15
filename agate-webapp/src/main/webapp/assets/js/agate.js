@@ -215,7 +215,8 @@ var agatejs = (function() {
     });
   };
 
-  const agateResetPassword = function(formId, onFailure) {
+  // onSuccess is optional: without it, the page goes to the Agate home
+  const agateResetPassword = function(formId, onFailure, onSuccess) {
     $(formId).submit(function(e) {
       e.preventDefault(); // avoid to execute the actual submit of the form.
       var form = $(this);
@@ -239,13 +240,14 @@ var agatejs = (function() {
 
       axios.post(normalizeUrl(url), data)
           .then(() => {
-            //console.dir(response);
-            let redirect = normalizeUrl('/');
             const q = new URLSearchParams(window.location.search);
             if (q.get('redirect')) {
-              redirect = normalizeUrl('/check?redirect=') + encodeURIComponent(q.get('redirect'));
+              window.location = normalizeUrl('/check?redirect=') + encodeURIComponent(q.get('redirect'));
+            } else if (onSuccess) {
+              onSuccess();
+            } else {
+              window.location = normalizeUrl('/');
             }
-            window.location = redirect;
           })
           .catch(handle => {
             console.dir(handle);
