@@ -212,9 +212,43 @@ public class UsersJoinResourceTests {
     assertEquals("agate-user-realm", user.getValue().getRealm());
   }
 
+  @Test
+  public void testUsersJoinByApplicationWithItsRealm() {
+    HttpServletRequest request = applicationRequest("app");
+    Application application = new Application("app", "key");
+    application.setNameAsId();
+    RealmConfig keycloak = realm(RealmStatus.ACTIVE, true);
+    when(applicationService.findByIdOrName("app")).thenReturn(application);
+    when(realmConfigService.findConfig("keycloak")).thenReturn(keycloak);
+    when(realmConfigService.findAllRealmsForSignupAndApplication("app")).thenReturn(Lists.newArrayList(keycloak));
+    doAnswer(invocation -> {
+      ((User) invocation.getArguments()[0]).setId("id");
+      return null;
+    }).when(userService).createUser(any(User.class), isNull(), eq(true));
+
+    resource.create(request, getRealmParameters("keycloak"));
+
+    ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+    verify(userService).createUser(user.capture(), isNull(), eq(true));
+    assertEquals("keycloak", user.getValue().getRealm());
+  }
+
+  @Test
+  public void testUsersJoinByApplicationWithRealmOfAnotherApplication() {
+    HttpServletRequest request = applicationRequest("app");
+    // open to sign-up, but not offered to this application
+    when(realmConfigService.findConfig("keycloak")).thenReturn(realm(RealmStatus.ACTIVE, true));
+    when(realmConfigService.findAllRealmsForSignupAndApplication("app")).thenReturn(Lists.newArrayList());
+    assertRealmRefused(request, "keycloak");
+  }
+
   private void assertRealmRefused(String realm) {
+    assertRealmRefused(mock(HttpServletRequest.class), realm);
+  }
+
+  private void assertRealmRefused(HttpServletRequest request, String realm) {
     BadRequestException exception = assertThrows(BadRequestException.class,
-        () -> resource.create(mock(HttpServletRequest.class), getRealmParameters(realm)));
+        () -> resource.create(request, getRealmParameters(realm)));
     assertThat(exception.getMessage(), Matchers.containsString("Realm"));
     verify(userService, never()).createUser(any(), any(), anyBoolean());
   }

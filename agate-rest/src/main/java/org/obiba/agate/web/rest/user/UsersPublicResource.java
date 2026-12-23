@@ -205,7 +205,7 @@ public class UsersPublicResource {
 
     String userRealm = Strings.isNullOrEmpty(realm) || AgateRealm.AGATE_USER_REALM.getName().equals(realm)
       ? AgateRealm.AGATE_USER_REALM.getName()
-      : getSignupRealm(realm);
+      : getSignupRealm(realm, applicationName);
 
     User user = userService.findUserByEmail(email);
 
@@ -256,10 +256,14 @@ public class UsersPublicResource {
 
   /**
    * The realm is submitted by the caller and grants its groups: only an active realm open to sign-up can be joined.
+   * An application can only use the realms that are offered to it.
    */
-  private String getSignupRealm(String realm) {
+  private String getSignupRealm(String realm, String applicationName) {
     RealmConfig realmConfig = realmConfigService.findConfig(realm);
     if (realmConfig == null || !realmConfig.isForSignup() || realmConfig.getStatus() != RealmStatus.ACTIVE)
+      throw new BadRequestException("Realm is not available for sign-up");
+    if (!Strings.isNullOrEmpty(applicationName) && realmConfigService.findAllRealmsForSignupAndApplication(applicationName)
+      .stream().noneMatch(offered -> offered.getName().equals(realmConfig.getName())))
       throw new BadRequestException("Realm is not available for sign-up");
     return realmConfig.getName();
   }
@@ -279,7 +283,7 @@ public class UsersPublicResource {
         granted.add(group.getName());
       else
         log.warn("Sign-up through {}: group '{}' ignored, it does not exist or is not linked to this application",
-          application.getName(), name);
+          application.getName(), name.replaceAll("\\R", "_")); // submitted value: must not forge log lines
     }
     return granted;
   }
