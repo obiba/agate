@@ -205,7 +205,7 @@ public class UsersPublicResource {
 
     String userRealm = Strings.isNullOrEmpty(realm) || AgateRealm.AGATE_USER_REALM.getName().equals(realm)
       ? AgateRealm.AGATE_USER_REALM.getName()
-      : realmConfigService.getConfig(realm).getName();
+      : getSignupRealm(realm);
 
     User user = userService.findUserByEmail(email);
 
@@ -252,6 +252,16 @@ public class UsersPublicResource {
 
     return Response
       .created(UriBuilder.fromPath(JerseyConfiguration.WS_ROOT).path(UserResource.class).build(user.getId())).build();
+  }
+
+  /**
+   * The realm is submitted by the caller and grants its groups: only an active realm open to sign-up can be joined.
+   */
+  private String getSignupRealm(String realm) {
+    RealmConfig realmConfig = realmConfigService.findConfig(realm);
+    if (realmConfig == null || !realmConfig.isForSignup() || realmConfig.getStatus() != RealmStatus.ACTIVE)
+      throw new BadRequestException("Realm is not available for sign-up");
+    return realmConfig.getName();
   }
 
   /**
