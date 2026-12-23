@@ -62,17 +62,21 @@ public class UsersPublicResource {
 
   private final ReCaptchaService reCaptchaService;
 
+  private final GroupService groupService;
+
   @Inject
   public UsersPublicResource(UserService userService,
                              ApplicationService applicationService,
                              ConfigurationService configurationService,
                              RealmConfigService realmConfigService,
-                             ReCaptchaService reCaptchaService) {
+                             ReCaptchaService reCaptchaService,
+                             GroupService groupService) {
     this.userService = userService;
     this.applicationService = applicationService;
     this.configurationService = configurationService;
     this.realmConfigService = realmConfigService;
     this.reCaptchaService = reCaptchaService;
+    this.groupService = groupService;
   }
 
   @GET
@@ -163,8 +167,6 @@ public class UsersPublicResource {
     String preferredLanguage = formParams.getFirst("locale");
     String password = formParams.getFirst("password");
     String realm = formParams.getFirst("realm");
-    // groups can only be requested by an authenticated application, a direct self join gets none
-    List<String> groups = formParams.containsKey("group") && !Strings.isNullOrEmpty(applicationName) ? formParams.get("group") : Lists.newArrayList();
     String reCaptchaResponse = formParams.getFirst("g-recaptcha-response");
     String reCaptchaResponse2 = formParams.getFirst("reCaptchaResponse");
 
@@ -217,7 +219,8 @@ public class UsersPublicResource {
 
     user = User.newBuilder().name(name).realm(userRealm).role(Roles.AGATE_USER).pending()
       .firstName(firstName).lastName(lastName).email(email).preferredLanguage(preferredLanguage).build();
-    user.setGroups(Sets.newHashSet(groups));
+    // groups are granted below, and only to a join requested by a known application
+    user.setGroups(Sets.newHashSet());
     // the only application that can be granted is the requesting one (see below)
     user.setApplications(Sets.newHashSet());
     user.setAttributes(extractAttributes(formParams));
@@ -226,6 +229,7 @@ public class UsersPublicResource {
       Application application = applicationService.findByIdOrName(applicationName);
       if (application != null) {
         user.getApplications().add(application.getId());
+        user.addGroups(getGroupsLinkedTo(application, formParams.get("group")));
         if (!Strings.isNullOrEmpty(password))
           user.setStatus(UserStatus.ACTIVE);
         else if (application.isAutoApproval())
@@ -244,6 +248,21 @@ public class UsersPublicResource {
 
     return Response
       .created(UriBuilder.fromPath(JerseyConfiguration.WS_ROOT).path(UserResource.class).build(user.getId())).build();
+  }
+
+  /**
+   * An application can only grant the requested groups that exist and are linked to it: a compromised or
+   * misbehaving application cannot grant the groups of another application.
+   */
+  private Set<String> getGroupsLinkedTo(Application application, List<String> requested) {
+    if (requested == null) return Sets.newHashSet();
+    return requested.stream()
+      .filter(name -> !Strings.isNullOrEmpty(name))
+      .map(groupService::findGroup)
+      .filter(group -> group != null && (group.getApplications().contains(application.getId())
+        || group.getApplications().contains(application.getName())))
+      .map(Group::getName)
+      .collect(Collectors.toSet());
   }
 
   private Map<String, String> extractAttributes(MultivaluedMap<String, String> params) {

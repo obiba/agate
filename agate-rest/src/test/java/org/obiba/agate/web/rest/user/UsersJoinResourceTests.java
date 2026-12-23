@@ -19,10 +19,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.obiba.agate.domain.Application;
 import org.obiba.agate.domain.AttributeConfiguration;
 import org.obiba.agate.domain.Configuration;
+import org.obiba.agate.domain.Group;
 import org.obiba.agate.domain.User;
+import org.obiba.agate.service.ApplicationService;
 import org.obiba.agate.service.ConfigurationService;
+import org.obiba.agate.service.GroupService;
 import org.obiba.agate.service.ReCaptchaService;
 import org.obiba.agate.service.UserService;
 
@@ -30,6 +34,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.core.MultivaluedHashMap;
 import jakarta.ws.rs.core.MultivaluedMap;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,6 +55,12 @@ public class UsersJoinResourceTests {
 
   @Mock
   private ConfigurationService configurationService;
+
+  @Mock
+  private ApplicationService applicationService;
+
+  @Mock
+  private GroupService groupService;
 
   @BeforeEach
   public void init() {
@@ -89,6 +101,51 @@ public class UsersJoinResourceTests {
     // direct self join: requested groups and applications are not granted
     assertEquals(Sets.newHashSet(), user.getValue().getGroups());
     assertEquals(Sets.newHashSet(), user.getValue().getApplications());
+  }
+
+  @Test
+  public void testUsersJoinByApplicationGrantsOnlyItsLinkedGroups() {
+    HttpServletRequest request = applicationRequest("app");
+    Application application = new Application("app", "key");
+    application.setNameAsId();
+    when(applicationService.findByIdOrName("app")).thenReturn(application);
+    when(groupService.findGroup("g1")).thenReturn(Group.newBuilder().name("g1").applications("app").build());
+    // linked to another application only: e.g. opal-administrator requested through mica
+    when(groupService.findGroup("g2")).thenReturn(Group.newBuilder().name("g2").applications("other").build());
+
+    MultivaluedMap<String, String> params = getParameters();
+    params.put("att1", Lists.newArrayList("1"));
+    params.put("group", Lists.newArrayList("g1", "g2", "missing"));
+
+    resource.create(request, params);
+
+    ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+    verify(userService).createUser(user.capture(), eq("password"), eq(true));
+    assertEquals(Sets.newHashSet("g1"), user.getValue().getGroups());
+    assertEquals(Sets.newHashSet("app"), user.getValue().getApplications());
+  }
+
+  @Test
+  public void testUsersJoinByUnknownApplicationGrantsNoGroup() {
+    HttpServletRequest request = applicationRequest("app");
+    when(groupService.findGroup("g1")).thenReturn(Group.newBuilder().name("g1").applications("app").build());
+
+    MultivaluedMap<String, String> params = getParameters();
+    params.put("att1", Lists.newArrayList("1"));
+
+    resource.create(request, params);
+
+    ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+    verify(userService).createUser(user.capture(), eq("password"), eq(true));
+    assertEquals(Sets.newHashSet(), user.getValue().getGroups());
+  }
+
+  private HttpServletRequest applicationRequest(String application) {
+    HttpServletRequest request = mock(HttpServletRequest.class);
+    String credentials = Base64.getEncoder().encodeToString((application + ":key").getBytes(StandardCharsets.UTF_8));
+    when(request.getHeader("X-App-Auth")).thenReturn("Basic " + credentials);
+    when(applicationService.isValid(application, "key")).thenReturn(true);
+    return request;
   }
 
   @Test
