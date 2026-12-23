@@ -23,11 +23,14 @@ import org.obiba.agate.domain.Application;
 import org.obiba.agate.domain.AttributeConfiguration;
 import org.obiba.agate.domain.Configuration;
 import org.obiba.agate.domain.Group;
+import org.obiba.agate.domain.RealmConfig;
+import org.obiba.agate.domain.RealmStatus;
 import org.obiba.agate.domain.User;
 import org.obiba.agate.service.ApplicationService;
 import org.obiba.agate.service.ConfigurationService;
 import org.obiba.agate.service.GroupService;
 import org.obiba.agate.service.ReCaptchaService;
+import org.obiba.agate.service.RealmConfigService;
 import org.obiba.agate.service.UserService;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,6 +64,9 @@ public class UsersJoinResourceTests {
 
   @Mock
   private GroupService groupService;
+
+  @Mock
+  private RealmConfigService realmConfigService;
 
   @BeforeEach
   public void init() {
@@ -158,6 +164,105 @@ public class UsersJoinResourceTests {
     BadRequestException exception =
         assertThrows(BadRequestException.class, () -> resource.create(request, params));
     assertThat(exception.getMessage(), Matchers.containsString("att1"));
+  }
+
+  @Test
+  public void testUsersJoinWithRealmForSignup() {
+    when(realmConfigService.findConfig("keycloak")).thenReturn(realm(RealmStatus.ACTIVE, true));
+    // no password with an external realm
+    doAnswer(invocation -> {
+      ((User) invocation.getArguments()[0]).setId("id");
+      return null;
+    }).when(userService).createUser(any(User.class), isNull(), eq(true));
+
+    resource.create(mock(HttpServletRequest.class), getRealmParameters("keycloak"));
+
+    ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+    verify(userService).createUser(user.capture(), isNull(), eq(true));
+    assertEquals("keycloak", user.getValue().getRealm());
+  }
+
+  @Test
+  public void testUsersJoinWithRealmNotForSignup() {
+    when(realmConfigService.findConfig("keycloak")).thenReturn(realm(RealmStatus.ACTIVE, false));
+    assertRealmRefused("keycloak");
+  }
+
+  @Test
+  public void testUsersJoinWithInactiveRealm() {
+    when(realmConfigService.findConfig("keycloak")).thenReturn(realm(RealmStatus.INACTIVE, true));
+    assertRealmRefused("keycloak");
+  }
+
+  @Test
+  public void testUsersJoinWithUnknownRealm() {
+    assertRealmRefused("missing");
+  }
+
+  @Test
+  public void testUsersJoinWithAgateUserRealm() {
+    MultivaluedMap<String, String> params = getParameters();
+    params.put("att1", Lists.newArrayList("1"));
+    params.put("realm", Lists.newArrayList("agate-user-realm"));
+
+    resource.create(mock(HttpServletRequest.class), params);
+
+    ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+    verify(userService).createUser(user.capture(), eq("password"), eq(true));
+    assertEquals("agate-user-realm", user.getValue().getRealm());
+  }
+
+  @Test
+  public void testUsersJoinByApplicationWithItsRealm() {
+    HttpServletRequest request = applicationRequest("app");
+    Application application = new Application("app", "key");
+    application.setNameAsId();
+    RealmConfig keycloak = realm(RealmStatus.ACTIVE, true);
+    when(applicationService.findByIdOrName("app")).thenReturn(application);
+    when(realmConfigService.findConfig("keycloak")).thenReturn(keycloak);
+    when(realmConfigService.findAllRealmsForSignupAndApplication("app")).thenReturn(Lists.newArrayList(keycloak));
+    doAnswer(invocation -> {
+      ((User) invocation.getArguments()[0]).setId("id");
+      return null;
+    }).when(userService).createUser(any(User.class), isNull(), eq(true));
+
+    resource.create(request, getRealmParameters("keycloak"));
+
+    ArgumentCaptor<User> user = ArgumentCaptor.forClass(User.class);
+    verify(userService).createUser(user.capture(), isNull(), eq(true));
+    assertEquals("keycloak", user.getValue().getRealm());
+  }
+
+  @Test
+  public void testUsersJoinByApplicationWithRealmOfAnotherApplication() {
+    HttpServletRequest request = applicationRequest("app");
+    // open to sign-up, but not offered to this application
+    when(realmConfigService.findConfig("keycloak")).thenReturn(realm(RealmStatus.ACTIVE, true));
+    when(realmConfigService.findAllRealmsForSignupAndApplication("app")).thenReturn(Lists.newArrayList());
+    assertRealmRefused(request, "keycloak");
+  }
+
+  private void assertRealmRefused(String realm) {
+    assertRealmRefused(mock(HttpServletRequest.class), realm);
+  }
+
+  private void assertRealmRefused(HttpServletRequest request, String realm) {
+    BadRequestException exception = assertThrows(BadRequestException.class,
+        () -> resource.create(request, getRealmParameters(realm)));
+    assertThat(exception.getMessage(), Matchers.containsString("Realm"));
+    verify(userService, never()).createUser(any(), any(), anyBoolean());
+  }
+
+  private RealmConfig realm(RealmStatus status, boolean forSignup) {
+    return RealmConfig.newBuilder().name("keycloak").status(status).forSignup(forSignup).build();
+  }
+
+  private MultivaluedMap<String, String> getRealmParameters(String realm) {
+    MultivaluedMap<String, String> params = getParameters();
+    params.remove("password");
+    params.put("att1", Lists.newArrayList("1"));
+    params.put("realm", Lists.newArrayList(realm));
+    return params;
   }
 
   private MultivaluedMap<String, String> getParameters() {
