@@ -27,6 +27,8 @@ import org.obiba.agate.web.rest.config.JerseyConfiguration;
 import org.obiba.agate.web.rest.security.InvalidApplicationKeyException;
 import org.obiba.shiro.authc.HttpAuthorizationToken;
 import org.obiba.shiro.realm.ObibaRealm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import jakarta.inject.Inject;
@@ -46,6 +48,8 @@ import java.util.stream.Collectors;
 @Component
 @Path("/users")
 public class UsersPublicResource {
+
+  private static final Logger log = LoggerFactory.getLogger(UsersPublicResource.class);
 
   private static final String CURRENT_USER_NAME = "_current";
 
@@ -256,13 +260,18 @@ public class UsersPublicResource {
    */
   private Set<String> getGroupsLinkedTo(Application application, List<String> requested) {
     if (requested == null) return Sets.newHashSet();
-    return requested.stream()
-      .filter(name -> !Strings.isNullOrEmpty(name))
-      .map(groupService::findGroup)
-      .filter(group -> group != null && (group.getApplications().contains(application.getId())
+    Set<String> granted = Sets.newHashSet();
+    for (String name : requested) {
+      if (Strings.isNullOrEmpty(name)) continue;
+      Group group = groupService.findGroup(name);
+      if (group != null && (group.getApplications().contains(application.getId())
         || group.getApplications().contains(application.getName())))
-      .map(Group::getName)
-      .collect(Collectors.toSet());
+        granted.add(group.getName());
+      else
+        log.warn("Sign-up through {}: group '{}' ignored, it does not exist or is not linked to this application",
+          application.getName(), name);
+    }
+    return granted;
   }
 
   private Map<String, String> extractAttributes(MultivaluedMap<String, String> params) {
