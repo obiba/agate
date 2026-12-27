@@ -35,6 +35,7 @@ import org.apache.shiro.authz.annotation.RequiresRoles;
 import org.obiba.agate.domain.AgateRealm;
 import org.obiba.agate.domain.User;
 import org.obiba.agate.domain.UserStatus;
+import org.obiba.agate.security.AgateIniRealm;
 import org.obiba.agate.service.UserCsvService;
 import org.obiba.agate.service.UserService;
 import org.obiba.agate.web.model.Agate;
@@ -54,6 +55,9 @@ public class UsersResource {
 
   @Inject
   private UserService userService;
+
+  @Inject
+  private AgateIniRealm iniRealm;
 
   @Inject
   private Dtos dtos;
@@ -126,7 +130,7 @@ public class UsersResource {
 
     if(user != null) throw new UserCreationException("User already exists: " + user.getEmail(), "server.error.user_already_exists");
 
-    if(RESERVED_USER_NAMES.contains(username)) throw new UserCreationException("Reserved user name", "server.error.reserved_username");
+    if(RESERVED_USER_NAMES.contains(username) || iniRealm.accountExists(username)) throw new UserCreationException("Reserved user name", "server.error.reserved_username");
 
     if (AgateRealm.AGATE_USER_REALM.getName().equals(userDto.getRealm()) && Strings.isNullOrEmpty(userCreateFormDto.getPassword()))
       throw new UserCreationException("User requires a password", "server.error.password_required");

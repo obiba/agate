@@ -120,8 +120,14 @@ public class AgateIniRealm extends IniRealm {
     }
   }
 
+  /**
+   * Accounts are looked up by name only: a subject authenticated by another realm must not get the roles of its
+   * namesake in shiro.ini.
+   */
   @Override
   protected AuthorizationInfo doGetAuthorizationInfo(PrincipalCollection principals) {
+    if (principals.fromRealm(getName()).isEmpty()) return null;
+
     SimpleAccount account = (SimpleAccount) super.doGetAuthorizationInfo(principals);
     // implicitly, give the role agate-user to all users from ini
     if(account != null) account.addRole(Roles.AGATE_USER.toString());

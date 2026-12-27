@@ -26,6 +26,7 @@ import org.obiba.agate.domain.Group;
 import org.obiba.agate.domain.RealmConfig;
 import org.obiba.agate.domain.RealmStatus;
 import org.obiba.agate.domain.User;
+import org.obiba.agate.security.AgateIniRealm;
 import org.obiba.agate.service.ApplicationService;
 import org.obiba.agate.service.ConfigurationService;
 import org.obiba.agate.service.GroupService;
@@ -67,6 +68,9 @@ public class UsersJoinResourceTests {
 
   @Mock
   private RealmConfigService realmConfigService;
+
+  @Mock
+  private AgateIniRealm iniRealm;
 
   @BeforeEach
   public void init() {
@@ -152,6 +156,19 @@ public class UsersJoinResourceTests {
     when(request.getHeader("X-App-Auth")).thenReturn("Basic " + credentials);
     when(applicationService.isValid(application, "key")).thenReturn(true);
     return request;
+  }
+
+  @Test
+  public void testUsersJoinWithIniAccountName() {
+    when(iniRealm.accountExists("administrator")).thenReturn(true);
+    MultivaluedMap<String, String> params = getParameters();
+    params.put("att1", Lists.newArrayList("1"));
+    params.put("username", Lists.newArrayList(" admini strator "));
+
+    BadRequestException exception = assertThrows(BadRequestException.class,
+        () -> resource.create(mock(HttpServletRequest.class), params));
+    assertThat(exception.getMessage(), Matchers.containsString("Reserved user name"));
+    verify(userService, never()).createUser(any(), any(), anyBoolean());
   }
 
   @Test

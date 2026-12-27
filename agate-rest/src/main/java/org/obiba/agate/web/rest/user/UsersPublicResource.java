@@ -19,6 +19,7 @@ import com.google.common.collect.Maps;
 import com.google.common.collect.Sets;
 import org.joda.time.DateTime;
 import org.obiba.agate.domain.*;
+import org.obiba.agate.security.AgateIniRealm;
 import org.obiba.agate.security.AgateUserRealm;
 import org.obiba.agate.security.Roles;
 import org.obiba.agate.service.*;
@@ -68,19 +69,23 @@ public class UsersPublicResource {
 
   private final GroupService groupService;
 
+  private final AgateIniRealm iniRealm;
+
   @Inject
   public UsersPublicResource(UserService userService,
                              ApplicationService applicationService,
                              ConfigurationService configurationService,
                              RealmConfigService realmConfigService,
                              ReCaptchaService reCaptchaService,
-                             GroupService groupService) {
+                             GroupService groupService,
+                             AgateIniRealm iniRealm) {
     this.userService = userService;
     this.applicationService = applicationService;
     this.configurationService = configurationService;
     this.realmConfigService = realmConfigService;
     this.reCaptchaService = reCaptchaService;
     this.groupService = groupService;
+    this.iniRealm = iniRealm;
   }
 
   @GET
@@ -220,6 +225,9 @@ public class UsersPublicResource {
       user = userService.findUser(name);
       i++;
     }
+
+    // checked on the final name, as the suffix could also make the name of a shiro.ini account
+    if (iniRealm.accountExists(name)) throw new BadRequestException("Reserved user name: " + name);
 
     user = User.newBuilder().name(name).realm(userRealm).role(Roles.AGATE_USER).pending()
       .firstName(firstName).lastName(lastName).email(email).preferredLanguage(preferredLanguage).build();
