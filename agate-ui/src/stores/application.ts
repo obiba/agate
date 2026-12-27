@@ -38,26 +38,8 @@ export const useApplicationStore = defineStore('application', () => {
       throw new Error('Key length should be at least 24 characters for strength.');
     }
 
-    const upperCase = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
-    const lowerCase = 'abcdefghijklmnopqrstuvwxyz';
-    const numbers = '0123456789';
-
-    const allChars = upperCase + lowerCase + numbers;
-
-    const getRandomChar = (chars: string) => chars[Math.floor(Math.random() * chars.length)];
-
-    // Ensure the key contains at least one of each character type
-    let key = [getRandomChar(upperCase), getRandomChar(lowerCase), getRandomChar(numbers)];
-
-    // Fill the rest of the key length with random characters from all types
-    for (let i = key.length; i < length; i++) {
-      key.push(getRandomChar(allChars));
-    }
-
-    // Shuffle the key to make it more random
-    key = key.sort(() => Math.random() - 0.5);
-
-    return key.join('');
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+    return Array.from(crypto.getRandomValues(new Uint32Array(length)), (n) => chars[n % chars.length]).join('');
   }
 
   function getApplicationName(id: string | undefined) {
