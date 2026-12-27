@@ -34,6 +34,7 @@
   import org.obiba.agate.domain.*;
   import org.obiba.agate.event.UserApprovedEvent;
   import org.obiba.agate.event.UserDeletedEvent;
+  import org.obiba.agate.event.UserDisabledEvent;
   import org.obiba.agate.event.UserJoinedEvent;
   import org.obiba.agate.repository.RealmConfigRepository;
   import org.obiba.agate.repository.UserCredentialsRepository;
@@ -394,6 +395,9 @@ import org.obiba.agate.security.PasswordHasher;
       if (UserStatus.APPROVED.equals(user.getStatus()) && (prevStatus == null || !prevStatus.equals(user.getStatus())))
         eventBus.post(new UserApprovedEvent(user));
 
+      if (UserStatus.ACTIVE.equals(prevStatus) && !UserStatus.ACTIVE.equals(saved.getStatus()))
+        eventBus.post(new UserDisabledEvent(saved));
+
       return saved;
     }
 
@@ -483,6 +487,7 @@ import org.obiba.agate.security.PasswordHasher;
       inactiveUsers.forEach(u -> {
         u.setStatus(UserStatus.INACTIVE);
         userRepository.save(u);
+        eventBus.post(new UserDisabledEvent(u));
       });
     }
 

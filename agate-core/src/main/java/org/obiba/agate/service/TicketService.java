@@ -22,6 +22,7 @@ import org.obiba.agate.domain.Ticket;
 import org.obiba.agate.domain.User;
 import org.obiba.agate.event.AuthorizationDeletedEvent;
 import org.obiba.agate.event.UserDeletedEvent;
+import org.obiba.agate.event.UserDisabledEvent;
 import org.obiba.agate.repository.TicketRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -236,7 +237,12 @@ public class TicketService {
 
   @Subscribe
   public void onUserDeleted(UserDeletedEvent event) {
-    deleteAll(ticketRepository.findByUsername(event.getPersistable().getName()));
+    deleteAllUserTickets(event.getPersistable().getName());
+  }
+
+  @Subscribe
+  public void onUserDisabled(UserDisabledEvent event) {
+    deleteAllUserTickets(event.getPersistable().getName());
   }
 
   /**

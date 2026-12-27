@@ -82,11 +82,7 @@ public class TicketResource extends ApplicationAwareResource {
     ticket.addEvent(getApplicationName(), "profile");
     ticketService.save(ticket);
 
-    User user = userService.findActiveUser(ticket.getUsername());
-    if(user == null) user = userService.findActiveUserByEmail(ticket.getUsername());
-    if (user == null) throw NoSuchUserException.withName(ticket.getUsername());
-
-    authorizationValidator.validateApplication(servletRequest, user, getApplicationName());
+    User user = getValidUser(servletRequest, ticket);
 
     return Response.ok(userService.getUserProfile(user).toString()).build();
   }
@@ -111,11 +107,7 @@ public class TicketResource extends ApplicationAwareResource {
     ticket.addEvent(getApplicationName(), "profile");
     ticketService.save(ticket);
 
-    User user = userService.findActiveUser(ticket.getUsername());
-    if(user == null) user = userService.findActiveUserByEmail(ticket.getUsername());
-    if (user == null) throw NoSuchUserException.withName(ticket.getUsername());
-
-    authorizationValidator.validateApplication(servletRequest, user, getApplicationName());
+    User user = getValidUser(servletRequest, ticket);
 
     userService.updateUserProfile(user, new JSONObject(model));
 
@@ -124,14 +116,16 @@ public class TicketResource extends ApplicationAwareResource {
 
   @GET
   @Path("/{token}/_validate")
-  public Response validate(@PathParam("token") String token,
-      @HeaderParam(ObibaRealm.APPLICATION_AUTH_HEADER) String authHeader) {
+  public Response validate(@Context HttpServletRequest servletRequest, @PathParam("token") String token,
+    @HeaderParam(ObibaRealm.APPLICATION_AUTH_HEADER) String authHeader) {
     validateApplication(authHeader);
     tokenUtils.validateAccessToken(token, getApplicationName());
 
     Ticket ticket = ticketService.getTicket(token);
     ticket.addEvent(getApplicationName(), "validate");
     ticketService.save(ticket);
+
+    getValidUser(servletRequest, ticket);
 
     return Response.ok().build();
   }
@@ -172,10 +166,7 @@ public class TicketResource extends ApplicationAwareResource {
     ticket.addEvent(getApplicationName(), "validate");
     ticketService.save(ticket);
 
-    String username = ticket.getUsername();
-    User user = userService.findActiveUser(username);
-    if(user == null) user = userService.findActiveUserByEmail(username);
-    authorizationValidator.validateApplication(servletRequest, user, getApplicationName());
+    getValidUser(servletRequest, ticket);
 
     return Response.ok().header(HttpHeaders.SET_COOKIE, getCookie(ticket))
         .entity(ticket.getUsername().getBytes(StandardCharsets.UTF_8))
@@ -222,6 +213,17 @@ public class TicketResource extends ApplicationAwareResource {
   //
   // Private methods
   //
+
+  /**
+   * Get the user of the ticket, who must still be active and have access to the requesting application.
+   */
+  private User getValidUser(HttpServletRequest servletRequest, Ticket ticket) {
+    User user = userService.findActiveUser(ticket.getUsername());
+    if (user == null) user = userService.findActiveUserByEmail(ticket.getUsername());
+    if (user == null) throw NoSuchUserException.withName(ticket.getUsername());
+    authorizationValidator.validateApplication(servletRequest, user, getApplicationName());
+    return user;
+  }
 
   private NewCookie getCookie(Ticket ticket) {
     String token = tokenUtils.makeAccessToken(ticket);

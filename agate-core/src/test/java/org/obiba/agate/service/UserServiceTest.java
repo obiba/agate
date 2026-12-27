@@ -27,11 +27,15 @@ import org.obiba.agate.domain.User;
 import org.obiba.agate.domain.UserCredentials;
 import org.obiba.agate.domain.UserStatus;
 import org.obiba.agate.event.UserApprovedEvent;
+import org.obiba.agate.event.UserDisabledEvent;
 import org.obiba.agate.event.UserJoinedEvent;
 import org.obiba.agate.repository.RealmConfigRepository;
 import org.obiba.agate.repository.UserCredentialsRepository;
 import org.obiba.agate.repository.UserRepository;
 import org.springframework.core.env.Environment;
+
+import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -139,5 +143,42 @@ public class UserServiceTest {
     user.setStatus(UserStatus.APPROVED);
     userService.createUser(user, null);
     verify(eventBus).post(any(UserApprovedEvent.class));
+  }
+
+  @Test
+  public void testDisablingActiveUserPublishesDisabledEvent() {
+    updateStatusOfActiveUser(UserStatus.INACTIVE);
+    verify(eventBus).post(any(UserDisabledEvent.class));
+  }
+
+  @Test
+  public void testSavingActiveUserDoesNotPublishDisabledEvent() {
+    updateStatusOfActiveUser(UserStatus.ACTIVE);
+    verify(eventBus, never()).post(any(UserDisabledEvent.class));
+  }
+
+  @Test
+  public void testRemoveInactiveUsersPublishesDisabledEvent() {
+    User user = User.newBuilder().name("toto").active().build();
+    when(userRepository.findByRoleAndLastLoginLessThan(anyString(), any())).thenReturn(List.of(user));
+    userService.removeInactiveUsers();
+    assertEquals(UserStatus.INACTIVE, user.getStatus());
+    verify(eventBus).post(any(UserDisabledEvent.class));
+  }
+
+  private void updateStatusOfActiveUser(UserStatus status) {
+    User stored = activeUser();
+    when(userRepository.findById("toto")).thenReturn(Optional.of(stored));
+    userService.updateUserStatus(activeUser(), status);
+    assertEquals(status, stored.getStatus());
+  }
+
+  private User activeUser() {
+    User user = User.newBuilder().name("toto").active().build();
+    user.setRealm("agate-user-realm");
+    user.setId("toto");
+    user.setCreatedDate(DateTime.now());
+    user.setVersion(1L);
+    return user;
   }
 }
