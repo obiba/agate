@@ -3,6 +3,22 @@
 Actions to perform when upgrading an Agate server. Go through every version between the
 one installed and the one being deployed.
 
+## 5.1.6
+
+### After upgrading
+
+1. **Default application keys.** Earlier versions created the Amber, Opal and Mica applications
+   with the publicly known key `changeit`. Anyone who can reach Agate can use it to list the
+   users of these applications and to sign up in their groups. The keys are not changed by the
+   upgrade: look for `uses the publicly known default key` in the log at startup, and for each
+   application reported, including the ones you do not use, set a new key in the administration
+   pages. Then set the same key in the application itself
+   (`org.obiba.realm.service.key` in Opal, the Agate application key in the Mica and Amber
+   settings). Also review the users of these applications and the members of their groups.
+
+2. **New installations.** These applications are now created without a key, and cannot connect to
+   Agate until an administrator sets one.
+
 ## 5.1.3
 
 ### After upgrading

@@ -16,6 +16,8 @@ import com.google.common.collect.Lists;
 import org.obiba.agate.config.Constants;
 import org.obiba.agate.domain.Application;
 import org.obiba.agate.domain.Configuration;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationListener;
 import org.springframework.context.event.ContextRefreshedEvent;
 import org.springframework.core.env.Environment;
@@ -23,6 +25,10 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class ApplicationSeed implements ApplicationListener<ContextRefreshedEvent> {
+
+  private static final Logger log = LoggerFactory.getLogger(ApplicationSeed.class);
+
+  private static final String DEFAULT_KEY = "changeit";
 
   private final ConfigurationService configurationService;
 
@@ -40,15 +46,37 @@ public class ApplicationSeed implements ApplicationListener<ContextRefreshedEven
   @Override
   public void onApplicationEvent(ContextRefreshedEvent contextRefreshedEvent) {
     Configuration config = configurationService.getConfiguration();
-    if (!isDevProfile() && config.isApplicationsSeeded()) return;
+    if (!isDevProfile()) {
+      warnDefaultKeys();
+      if (config.isApplicationsSeeded()) return;
+    }
     save(Application.newBuilder().name("Amber").description("The data collection application.")
-        .key(applicationService.hashKey("changeit")).redirectURI("http://localhost:3030/oauth/agate/callback").build());
+        .key(seedKey()).redirectURI("http://localhost:3030/oauth/agate/callback").build());
     save(Application.newBuilder().name("Opal").description("The data storage application.")
-        .key(applicationService.hashKey("changeit")).redirectURI("http://localhost:8080").build());
+        .key(seedKey()).redirectURI("http://localhost:8080").build());
     save(Application.newBuilder().name("Mica").description("The study catalogue application.")
-        .key(applicationService.hashKey("changeit")).redirectURI("http://localhost:8082").build());
+        .key(seedKey()).redirectURI("http://localhost:8082").build());
     config.setApplicationsSeeded(true);
     configurationService.save(config);
+  }
+
+  /**
+   * The default key is public: outside of development the applications are seeded without a key, which rejects any
+   * credentials until an administrator sets one.
+   */
+  private String seedKey() {
+    return isDevProfile() ? applicationService.hashKey(DEFAULT_KEY) : null;
+  }
+
+  /**
+   * Earlier versions seeded the applications with the default key in production as well.
+   */
+  private void warnDefaultKeys() {
+    for (Application application : applicationService.findAll()) {
+      if (applicationService.isValid(application.getId(), DEFAULT_KEY))
+        log.warn("SECURITY: application '{}' uses the publicly known default key, anyone can act on its behalf. "
+          + "Change its key in the Agate administration, and in the application settings.", application.getName());
+    }
   }
 
   private boolean isDevProfile() {
