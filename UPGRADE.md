@@ -19,6 +19,10 @@ one installed and the one being deployed.
 2. **New installations.** These applications are now created without a key, and cannot connect to
    Agate until an administrator sets one.
 
+3. **Pending confirmation links.** The account confirmation links e-mailed by earlier versions are
+   no longer accepted, and the new ones expire after 7 days. For each user still in the *Approved*
+   status, set the status to *Pending* then approve again: a new link is sent.
+
 ## 5.1.3
 
 ### After upgrading

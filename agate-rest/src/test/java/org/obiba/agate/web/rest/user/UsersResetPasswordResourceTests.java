@@ -109,6 +109,6 @@ public class UsersResetPasswordResourceTests {
     data.put("username", "alice");
     data.put("expire", expire.toString());
     if (hash != null) data.put("hash", hash);
-    when(configurationService.decrypt(KEY)).thenReturn(new ObjectMapper().writeValueAsString(data));
+    when(configurationService.decryptUntrusted(KEY)).thenReturn(new ObjectMapper().writeValueAsString(data));
   }
 }

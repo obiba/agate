@@ -101,12 +101,16 @@ public class UsersPublicResource {
   @POST
   @Path("/_confirm")
   public Response confirm(@FormParam("key") String key, @FormParam("password") String password) {
-    String username = configurationService.decrypt(key);
-    User user = userService.findUser(username);
+    Map<String, String> data = readPasswordKey(key);
+    User user = userService.findUser(data.get("username"));
 
     if (user == null) throw new BadRequestException("User not found");
 
     if (user.getStatus() != UserStatus.APPROVED) throw new BadRequestException("Invalid user status.");
+
+    // bound to the credentials like the reset key: cannot be used again if the user gets re-approved
+    if (!UserService.getPasswordDigest(userService.findUserCredentials(user.getName())).equals(data.get("hash")))
+      throw new BadRequestException("Invalid key");
 
     userService.confirmUser(user, password);
 
@@ -128,16 +132,8 @@ public class UsersPublicResource {
 
   @POST
   @Path("/_reset_password")
-  public Response resetPassword(@FormParam("key") String key, @FormParam("password") String password)
-    throws IOException {
-    ObjectMapper mapper = new ObjectMapper();
-    Map<String, String> data = mapper
-      .readValue(configurationService.decrypt(key), new TypeReference<HashMap<String, String>>() {
-      });
-
-    if (DateTime.now().isAfter(DateTime.parse(data.get("expire")))) {
-      throw new BadRequestException("Invalid key");
-    }
+  public Response resetPassword(@FormParam("key") String key, @FormParam("password") String password) {
+    Map<String, String> data = readPasswordKey(key);
 
     User user = userService.findUser(data.get("username"));
 
@@ -260,6 +256,22 @@ public class UsersPublicResource {
 
     return Response
       .created(UriBuilder.fromPath(JerseyConfiguration.WS_ROOT).path(UserResource.class).build(user.getId())).build();
+  }
+
+  /**
+   * Read a key received from an anonymous caller. The response is the same whatever makes the key invalid, so that it
+   * reveals nothing about the decryption.
+   */
+  private Map<String, String> readPasswordKey(String key) {
+    try {
+      Map<String, String> data = new ObjectMapper()
+        .readValue(configurationService.decryptUntrusted(key), new TypeReference<HashMap<String, String>>() {
+        });
+      if (data.get("username") != null && DateTime.parse(data.get("expire")).isAfterNow()) return data;
+    } catch (Exception e) {
+      log.debug("Invalid password key", e);
+    }
+    throw new BadRequestException("Invalid key");
   }
 
   /**

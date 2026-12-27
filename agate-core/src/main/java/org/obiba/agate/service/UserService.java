@@ -72,6 +72,8 @@ import org.obiba.agate.security.PasswordHasher;
 
     private static final Logger log = LoggerFactory.getLogger(UserService.class);
 
+    private static final int CONFIRMATION_KEY_DAYS = 7;
+
     private static final int PWD_MINIMUM_LENGTH = 8;
 
     private static final int PWD_MAXIMUM_LENGTH = 64;
@@ -496,16 +498,18 @@ import org.obiba.agate.security.PasswordHasher;
       return Hashing.sha256().hashString(credentials.getPassword(), StandardCharsets.UTF_8).toString();
     }
 
-    public void resetPassword(User user) throws IOException {
-      ObjectMapper mapper = new ObjectMapper();
-      UserCredentials credentials = findUserCredentials(user.getName());
-      String keyData = mapper.writeValueAsString(new HashMap<String, String>() {{
-        put("username", user.getName());
-        put("expire", DateTime.now().plusHours(1).toString());
-        put("hash", getPasswordDigest(credentials));
-      }});
+    /**
+     * Key sent by email to set a password: it expires, and is bound to the current credentials so that it is single-use.
+     */
+    private String createPasswordKey(User user, DateTime expire) throws IOException {
+      return configurationService.encrypt(new ObjectMapper().writeValueAsString(Map.of(
+          "username", user.getName(),
+          "expire", expire.toString(),
+          "hash", getPasswordDigest(findUserCredentials(user.getName())))));
+    }
 
-      String key = configurationService.encrypt(keyData);
+    public void resetPassword(User user) throws IOException {
+      String key = createPasswordKey(user, DateTime.now().plusHours(1));
       Map<String, Object> ctx = Maps.newHashMap();
       String organization = configurationService.getConfiguration().getName();
       ctx.put("key", key);
@@ -532,12 +536,12 @@ import org.obiba.agate.security.PasswordHasher;
     }
 
     @Subscribe
-    public void sendConfirmationEmail(UserApprovedEvent userApprovedEvent) {
+    public void sendConfirmationEmail(UserApprovedEvent userApprovedEvent) throws IOException {
       log.info("Sending confirmation email: {}", userApprovedEvent.getPersistable());
       User user = userApprovedEvent.getPersistable();
       String organization = configurationService.getConfiguration().getName();
       Map<String, Object> ctx = Maps.newHashMap();
-      ctx.put("key", configurationService.encrypt(user.getName()));
+      ctx.put("key", createPasswordKey(user, DateTime.now().plusDays(CONFIRMATION_KEY_DAYS)));
       sendEmail(user, "[" + organization + "] " + env.getProperty("registration.confirmationSubject"),
           "confirmationEmail", ctx);
     }

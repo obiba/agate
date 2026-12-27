@@ -190,15 +190,27 @@ public class ConfigurationService {
   }
 
   /**
-   * Decrypt string using secret key.
+   * Decrypt a string received from a caller, using secret key. Only authenticated encryption is accepted: the legacy
+   * cipher used by {@link #decrypt(String)} is malleable and would allow a caller to forge a value.
+   *
+   * @param encrypted
+   * @return
+   */
+  public String decryptUntrusted(String encrypted) {
+    ByteSourceBroker decrypted = cipherService.decrypt(Hex.decode(encrypted), getSecretKey());
+    return CodecSupport.toString(decrypted.getClonedBytes());
+  }
+
+  /**
+   * Decrypt string using secret key, with a fallback on the legacy unauthenticated cipher. For stored values only, see
+   * {@link #decryptUntrusted(String)} for the values received from a caller.
    *
    * @param encrypted
    * @return
    */
   public String decrypt(String encrypted) {
     try {
-      ByteSourceBroker decrypted = cipherService.decrypt(Hex.decode(encrypted), getSecretKey());
-      return CodecSupport.toString(decrypted.getClonedBytes());
+      return decryptUntrusted(encrypted);
     } catch (Exception e) {
       if (log.isDebugEnabled()) {
         log.warn("Falling back on legacy crypto service", e);

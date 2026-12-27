@@ -10,9 +10,13 @@
 
 package org.obiba.agate.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.common.eventbus.EventBus;
+import org.joda.time.DateTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
@@ -99,6 +103,20 @@ public class UserServiceTest {
   public void testPasswordDigestWithoutCredentials() {
     assertEquals("", UserService.getPasswordDigest(null));
     assertEquals("", UserService.getPasswordDigest(new UserCredentials("toto", null)));
+  }
+
+  @Test
+  public void testConfirmationKeyExpiresAndIsBoundToCredentials() throws Exception {
+    User user = User.newBuilder().name("toto").build();
+    userService.sendConfirmationEmail(new UserApprovedEvent(user));
+
+    ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
+    verify(configurationService).encrypt(key.capture());
+    JsonNode data = new ObjectMapper().readTree(key.getValue());
+    assertEquals("toto", data.get("username").asText());
+    assertEquals("", data.get("hash").asText());
+    DateTime expire = DateTime.parse(data.get("expire").asText());
+    assertTrue(expire.isAfterNow() && expire.isBefore(DateTime.now().plusDays(8)));
   }
 
   @Test
