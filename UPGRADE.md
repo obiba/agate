@@ -7,21 +7,18 @@ one installed and the one being deployed.
 
 ### After upgrading
 
-1. **Default application keys.** Earlier versions created the Amber, Opal and Mica applications
-   with the publicly known key `changeit`. Anyone who can reach Agate can use it to list the
-   users of these applications and to sign up in their groups. The keys are not changed by the
-   upgrade: look for `uses the publicly known default key` in the log at startup, and for each
-   application reported, including the ones you do not use, set a new key in the administration
-   pages. Then set the same key in the application itself
-   (`org.obiba.realm.service.key` in Opal, the Agate application key in the Mica and Amber
-   settings). Also review the users of these applications and the members of their groups.
+1. **Default application keys.** Look for `uses the publicly known default key` in the log at
+   startup. For each application reported, including the ones you do not use:
 
-2. **New installations.** These applications are now created without a key, and cannot connect to
-   Agate until an administrator sets one.
+   1. Set a new key in the administration pages.
+   2. Set the same key in the application itself, if you use it (`org.obiba.realm.service.key`
+      in Opal, the Agate application key in the Mica and Amber settings).
+   3. Review its users and the members of its groups: anyone who could reach Agate was able to
+      list these users and to sign up in these groups.
 
-3. **Pending confirmation links.** The account confirmation links e-mailed by earlier versions are
-   no longer accepted, and the new ones expire after 7 days. For each user still in the *Approved*
-   status, set the status to *Pending* then approve again: a new link is sent.
+2. **Pending account confirmations.** The confirmation links already e-mailed no longer work. For
+   each user still in the *Approved* status, set the status to *Pending* then approve again, to
+   send a new link.
 
 ## 5.1.3
 
