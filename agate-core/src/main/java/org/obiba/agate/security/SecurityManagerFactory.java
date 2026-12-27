@@ -21,14 +21,22 @@ import org.apache.shiro.mgt.DefaultSubjectDAO;
 import org.apache.shiro.mgt.SessionsSecurityManager;
 import org.apache.shiro.realm.AuthorizingRealm;
 import org.apache.shiro.realm.Realm;
+import org.apache.shiro.session.Session;
+import org.apache.shiro.session.mgt.DefaultSessionManager;
 import org.apache.shiro.session.mgt.eis.EnterpriseCacheSessionDAO;
+import org.apache.shiro.session.mgt.eis.SessionDAO;
 import org.apache.shiro.lang.util.LifecycleUtils;
+import org.apache.shiro.subject.PrincipalCollection;
+import org.apache.shiro.subject.support.DefaultSubjectContext;
 import org.apache.shiro.web.mgt.DefaultWebSecurityManager;
 import org.apache.shiro.web.session.mgt.DefaultWebSessionManager;
 import org.obiba.agate.domain.RealmConfig;
 import org.obiba.agate.domain.RealmStatus;
+import org.obiba.agate.domain.User;
 import org.obiba.agate.event.RealmConfigActivatedOrUpdatedEvent;
 import org.obiba.agate.event.RealmConfigDeactivatedEvent;
+import org.obiba.agate.event.UserDeletedEvent;
+import org.obiba.agate.event.UserDisabledEvent;
 import org.obiba.agate.service.RealmConfigService;
 import org.obiba.agate.service.UserService;
 import org.obiba.shiro.SessionStorageEvaluator;
@@ -128,6 +136,32 @@ public class SecurityManagerFactory implements FactoryBean<SessionsSecurityManag
     removeRealm(persistable.getName());
 
     log.info("Removing realm '{}' from session manager.", persistable.getName());
+  }
+
+  @Subscribe
+  public void onUserDeleted(UserDeletedEvent event) {
+    deleteUserSessions(event.getPersistable());
+  }
+
+  @Subscribe
+  public void onUserDisabled(UserDisabledEvent event) {
+    deleteUserSessions(event.getPersistable());
+  }
+
+  private void deleteUserSessions(User user) {
+    SessionDAO sessionDAO = ((DefaultSessionManager) getObject().getSessionManager()).getSessionDAO();
+    // ponytail: scans all the sessions, index them by user name if there are too many
+    for (Session session : sessionDAO.getActiveSessions()) {
+      if (session.getAttribute(DefaultSubjectContext.PRINCIPALS_SESSION_KEY) instanceof PrincipalCollection principals
+        && isUser(principals.getPrimaryPrincipal(), user)) sessionDAO.delete(session);
+    }
+  }
+
+  /**
+   * Some realms (LDAP, AD, JDBC) have the submitted login as principal, which can be the email.
+   */
+  private boolean isUser(Object principal, User user) {
+    return principal != null && (principal.equals(user.getName()) || principal.equals(user.getEmail()));
   }
 
   private void removeRealm(String name) {

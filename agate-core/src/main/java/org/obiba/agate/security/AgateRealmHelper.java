@@ -36,7 +36,7 @@ public class AgateRealmHelper {
     if(principalsFromRealm != null && !principalsFromRealm.isEmpty()) {
       String principal = (String) (!CollectionUtils.isEmpty(principalsFromRealm) ? principalsFromRealm.iterator().next() : principals.getPrimaryPrincipal());
 
-      User user = userService.findUser(principal);
+      User user = userService.findActiveUser(principal);
       if (user == null) {
         user = userService.findActiveUserByEmail(principal);
       }

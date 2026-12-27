@@ -103,6 +103,9 @@ public class AgateRealmFactory {
       throw new RuntimeException("Realm [" + realmConfig.getName() + "] not configurable");
     }
 
+    // the roles are the ones of the Agate user, which can change while signed in (see AgateUserRealm). To be disabled
+    // before the security manager sets its cache manager.
+    realm.setAuthorizationCachingEnabled(false);
     return realm;
   }
 

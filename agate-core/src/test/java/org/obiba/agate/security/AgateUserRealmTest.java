@@ -17,6 +17,9 @@ import org.junit.jupiter.api.Test;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.MockitoAnnotations;
+import org.apache.shiro.cache.MemoryConstrainedCacheManager;
+import org.apache.shiro.subject.PrincipalCollection;
+import org.apache.shiro.subject.SimplePrincipalCollection;
 import org.obiba.agate.domain.AgateRealm;
 import org.obiba.agate.domain.Configuration;
 import org.obiba.agate.domain.Enforced2FAStrategy;
@@ -159,5 +162,22 @@ class AgateUserRealmTest {
     verify(userService, never()).validateCode(any(User.class), anyString());
     verify(userService, never()).validateTempCode(any(User.class), anyString());
     verify(userService, never()).validateOtp(any(User.class), anyString());
+  }
+
+  @Test
+  void roleChangesApplyImmediately() {
+    // as done by the security manager
+    realm.setCacheManager(new MemoryConstrainedCacheManager());
+    PrincipalCollection principals = new SimplePrincipalCollection(USERNAME, realm.getName());
+
+    user.setRole(Roles.AGATE_ADMIN);
+    assertTrue(realm.hasRole(principals, Roles.AGATE_ADMIN.toString()));
+
+    user.setRole(Roles.AGATE_USER);
+    assertFalse(realm.hasRole(principals, Roles.AGATE_ADMIN.toString()));
+    assertTrue(realm.hasRole(principals, Roles.AGATE_USER.toString()));
+
+    when(userService.findActiveUser(USERNAME)).thenReturn(null); // disabled or deleted
+    assertFalse(realm.hasRole(principals, Roles.AGATE_USER.toString()));
   }
 }

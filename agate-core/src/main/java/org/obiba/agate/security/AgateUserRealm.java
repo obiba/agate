@@ -14,7 +14,6 @@ import org.apache.shiro.authc.*;
 import org.apache.shiro.authc.credential.CredentialsMatcher;
 import org.apache.shiro.authz.AuthorizationInfo;
 import org.apache.shiro.authz.SimpleAuthorizationInfo;
-import org.apache.shiro.cache.MemoryConstrainedCacheManager;
 import org.apache.shiro.realm.AuthorizingRealm;
 import org.apache.shiro.subject.PrincipalCollection;
 import org.apache.shiro.subject.SimplePrincipalCollection;
@@ -49,7 +48,8 @@ public class AgateUserRealm extends AuthorizingRealm implements InitializingBean
 
   @Override
   public void afterPropertiesSet() {
-    setCacheManager(new MemoryConstrainedCacheManager());
+    // the role and the status of a user can change while signed in: a cached authorization would outlive them
+    setAuthorizationCachingEnabled(false);
     setCredentialsMatcher(new UpgradingCredentialsMatcher());
   }
 
